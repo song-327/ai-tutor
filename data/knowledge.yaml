@@ -22,3 +22,27 @@
     - 提示词改了一版效果变好，你怎么确认不是运气？
     - 同一段提示词换个模型就失效，你会怎么迁移？
   stuck_hint: 示例不是越多越好，超过 3-5 条往往只增加 token 不提升准确率；格式约束要用 schema 校验兜底，不能只写"请输出 JSON"
+- id: L2-03
+  name: 结构化输出与 JSON 校验
+  level: 2
+  prereq: [L2-02]
+  interview_qs:
+    - 你让模型输出 JSON，它偶尔多写一句"好的，以下是结果"，你怎么处理？
+    - 用 response_format=json_object 和用提示词约束，差别在哪？
+    - 模型返回的字段缺了一个，你怎么发现、怎么补？
+    - 结构化输出失败了要重试吗，重试几次、重试时提示词怎么改？
+    - 嵌套结构很深时，你怎么保证模型不丢层级？
+    - 你怎么测出"这个接口 100 次调用里有多少次格式不合规"？
+  stuck_hint: 提示词约束只能降低概率不能保证；代码里必须 json.loads + 字段校验，失败就走重试或兜底
+- id: L2-04
+  name: Function Calling 的请求与响应结构
+  level: 2
+  prereq: [L2-03]
+  interview_qs:
+    - tool_calls 里到底有什么，arguments 是字符串还是对象？
+    - 工具的执行结果要放进哪个 role 的消息里？
+    - 模型一次返回多个 tool_calls，按什么顺序执行？
+    - 模型坚持调用一个你不希望它调用的工具，怎么拦？
+    - 工具返回的内容太长，塞回上下文会怎样，怎么处理？
+    - 用 Function Calling 和让模型自己输出 JSON 再解析，本质区别是什么？
+  stuck_hint: arguments 是 JSON 字符串不是字典，要 json.loads；结果必须用 role=tool 带 tool_call_id 回传，否则模型会重复调用
