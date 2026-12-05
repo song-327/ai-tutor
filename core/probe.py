@@ -45,6 +45,57 @@ TEACH_SYSTEM = """你是一名技术导师，正在给一个正在准备求职�
 总字数控制在 400 字以内。不要写"首先""其次"这种过渡词堆砌，直接讲内容。
 最后单独一行给一句总结，格式：【一句话记住】……"""
 
+# 学习路径：和"讲解"不一样。讲解是把知识讲懂，学习路径是告诉他"接下来三天做什么"。
+# 很多人卡住不是不懂概念，是不知道怎么把概念变成会做——所以这里强制要求"动手"那一段。
+LEARN_SYSTEM = """你是技术导师。学生刚做完诊断，某个知识点没过。给他一份可执行的学习路径。
+
+必须三段，每段都具体到"做什么动作"，禁止写"多练习""多看看""找些资料"这种废话：
+
+【先补什么】
+1-2 个必须先弄懂的概念，按优先级排，并说明为什么它优先。
+
+【动手做什么】
+一个 30-60 分钟能完成的具体动作。优先让他改自己项目里的一行代码、加一个对比实验、
+或者复现一个最小例子，而不是"去看教程"。
+
+【怎么算学会】
+一句可验证的标准：能答出什么问题，或者能做出什么结果。
+
+总字数 300 字以内。不要开场白，直接给三段。"""
+
+# 多角度分析：这是 V1 的主功能。
+# 和旧版"学习路径"的区别：旧版让他去做实验（适合缺实操的人），
+# 这里只讲理论——定义、易混、原理、答法、错在哪，五个角度围着同一道题。
+# 关键改进：输入带上"题目"和"他的原回答"，模型才不会跑题。
+ANALYZE_SYSTEM = """你是技术导师，给一个准备面试的应届生讲清一道他答错的题。
+
+最重要的要求：**通俗**。他看完要有"啊，原来是这么回事"的感觉。
+
+语言硬规则：
+- 每段第一句必须是大白话（像跟朋友聊天），第二句之后才用准确表述
+- 术语第一次出现，必须紧跟一句人话解释或者打个比方
+- 禁用"鲁棒性 / 解耦 / 范式 / 赋能 / 量纲空间"这类词——除非你立刻用日常语言翻译一遍
+- 每段最多 2-3 句，讲透一件事，不要塞
+
+按这 5 段写，标题照抄：
+
+【① 一句话说清这题在问什么】
+先给一个生活里的比方（必须具体，能想象出画面），再用一句话说正式考点。
+
+【② 最容易混的那个】
+它和哪个概念最像？用一个具体例子说清区别，不要罗列定义。
+
+【③ 为什么必须这么设计】
+如果不这么做，会发生什么坏事？举一个具体的后果，让人一听就懂为什么要这样。
+
+【④ 面试时怎么答】
+3-4 个点，每点一句话，写成你张嘴里就能说出来的话（不要书面语）。
+
+【⑤ 你这次差在哪】
+针对他上面的原回答，指出那句具体差在哪；再补一句"大多数人也会这样错"。
+
+总字数 400 字以内。宁可少讲一个点，也不要堆术语。"""
+
 
 def pick_nodes(limit=ROUNDS):
     """挑要问的节点：前置已过的里面，掌握度最低 + 扇出最大优先。"""
@@ -99,31 +150,83 @@ def explain(node):
     print("-" * 46)
 
 
+def learn_path(node, verdict, mastery):
+    """生成"接下来怎么学"的三段路径。
+
+    和 explain() 的分工：
+        explain    → 把概念讲懂（听完可能还是不会做）
+        learn_path → 给出接下来 1-3 天的具体动作（能直接照做）
+    诊断之后先给路径、再问要不要讲，顺序别反——先给方向，再给解释。
+    """
+    prompt = (
+        f"知识点：{node['name']}\n"
+        f"诊断结果：{verdict}（掌握度 {mastery}/100）\n"
+        f"他的卡点：{node['hint']}\n"
+        f"他手上已有的项目：\n"
+        f"  - 一个 RAG 知识库（Python + LangGraph + 向量库 + 混合检索）\n"
+        f"  - 一个技术陪练工具（Streamlit + SQLite）\n"
+    )
+    text, info = llm.chat(
+        [{"role": "system", "content": LEARN_SYSTEM},
+         {"role": "user", "content": prompt}],
+        temperature=0.5,
+        max_tokens=800,
+    )
+    return text
+
+
+def analyze_answer(node, question, answer, verdict):
+    """针对这道题本身，从 5 个角度讲清楚。
+
+    为什么必须传 question 和 answer：
+        只传"知识点名字"，模型会讲整个知识点，和你答错的这道题脱节——
+        这就是上一版"问的是 A、教的是乱七八糟"的原因。
+    """
+    prompt = (
+        f"知识点：{node['name']}\n"
+        f"他答的题：{question}\n"
+        f"他的原回答：{answer}\n"
+        f"判定：{verdict}\n"
+        f"诊断出的卡点：{node['hint']}\n"
+    )
+    text, info = llm.chat(
+        [{"role": "system", "content": ANALYZE_SYSTEM},
+         {"role": "user", "content": prompt}],
+        temperature=0.4,
+        max_tokens=1200,
+    )
+    return text
+
+
 def study_plan(results):
-    """对没答好的节点：给卡点、验收标准，并问要不要现场讲一遍。"""
-    weak = [(n, v, m) for n, v, m in results if v != "懂"]
+    """对没答好的题：针对这道题做多角度分析，再问要不要零基础讲解。
+
+    results 每条是 (node, verdict, mastery, question, answer) 五元组——
+    必须带 question 和 answer，否则模型不知道他答的是哪道题、答错在哪。
+    """
+    weak = [r for r in results if r[1] != "懂"]
     if not weak:
         return
 
     print("\n" + "=" * 46)
-    print("该怎么补\n")
+    print("怎么补\n")
 
-    for node, verdict, mastery in weak:
-        print(f"【{node['id']}  {node['name']}】当前 {mastery} 分（{verdict}）")
-        print(f"  卡在哪：{node['hint']}")
+    for node, verdict, mastery, question, answer in weak:
+        print(f"【{node['id']}  {node['name']}】{verdict} · {mastery} 分")
+        print(f"  考的是：{question}")
+        if answer and answer != "（未作答）":
+            print(f"  你答的：{answer}")
+        print()
 
-        qs = node["qs"][1:4]
-        if qs:
-            print("  学完的标准：能答出下面 3 题就算过")
-            for q in qs:
-                print(f"    · {q}")
+        # 主功能：针对这道题的多角度分析（理论优先）
+        print(analyze_answer(node, question, answer, verdict))
+        print()
 
-        # 关键：问一句要不要讲。按 y 才调模型，避免每次都白花钱。
-        choice = input("\n  现在讲一遍？(y 讲 / 回车跳过) ").strip().lower()
+        # 备选：如果还想要最基础的讲法，按 y
+        choice = input("  还要一版零基础讲解吗？(y / 回车跳过) ").strip().lower()
         if choice == "y":
             explain(node)
-            print("  ✔ 讲完了。**掌握度不会因为听了讲解而变**——")
-            print("     只有你再答一次题、答对了才涨。这是故意的：听过 ≠ 会。")
+            print("  ✔ 讲完了。掌握度不会因为听了讲解而变——只有再答一次、答对才涨。")
         print()
 
     print("=" * 46)
@@ -165,12 +268,12 @@ def run():
             print(f"    理由：{reason}")
         print()
 
-        results.append((node, verdict, new_mastery))
+        results.append((node, verdict, new_mastery, question, answer or "（未作答）"))
 
     # ── 报告 ──
     print("=" * 46)
     print("诊断完成\n")
-    for node, verdict, m in results:
+    for node, verdict, m, _q, _a in results:
         print(f"  {node['id']:<7} {verdict:<3}  {m:>3} 分  {node['name']}")
 
     weak = [r for r in results if r[1] != "懂"]
@@ -179,7 +282,16 @@ def run():
     else:
         print("\n全答对了，该升难度了。")
 
-    # ── 学习计划 + 可选讲解 ──
+    # 全是"不懂"时，别急着逐题讲——那是地基问题，不是个别知识点问题。
+    if results and all(r[1] == "不懂" for r in results):
+        print("\n" + "!" * 46)
+        print("这次全部是「不懂」。这通常不是某一条没学好，是底层概念还没通。")
+        print("建议先花三天过 地基清单_8件事.md，回来再测。")
+        print("继续讲 5 个知识点，效果不如先补 Token / 嵌入 / 检索这三件。")
+        print("!" * 46)
+        return
+
+    # ── 逐题多角度分析 + 可选讲解 ──
     study_plan(results)
 
     print("\n看新的推荐排序：python core\\graph.py")
