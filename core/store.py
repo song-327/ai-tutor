@@ -199,3 +199,16 @@ def top_gaps(limit=3):
             (limit,),
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+def count_turns(node_id):
+    """这个知识点被问过几次。
+
+    用途：让题目轮换——第 N 次诊断问第 N 道题，而不是每次都问第一道。
+    没有这个，25 道题里只有第 1 道永远被用到。
+    """
+    with db() as c:
+        row = c.execute(
+            "SELECT COUNT(*) AS n FROM turns WHERE node_id = ?", (node_id,)
+        ).fetchone()
+    return row["n"] if row else 0

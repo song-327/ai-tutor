@@ -66,6 +66,12 @@ class LLM:
         self.stats["completion"] += info["completion_tokens"]
         self.stats["total"] += info["total_tokens"]
         self.stats["ms"] += info["latency_ms"]
+
+        # 慢调用告警：超过 10 秒就喊一声。
+        # 为什么要它——用户感知的"卡"就是延迟，不记下来你永远不知道哪一步慢。
+        if info["latency_ms"] > 10000:
+            print(f"   ⚠️ 慢调用: {info['latency_ms']} ms")
+
         return text, info
 
     def chat_json(self, messages, temperature=0.2, max_tokens=800):
@@ -83,6 +89,16 @@ class LLM:
         """累计用量汇总。"""
         return dict(self.stats)
 
+    def avg_tokens(self):
+        """平均每次调用多少 token。
+
+        除零防护是必须的：还没调用过时 calls = 0，直接除会崩。
+        这种"边界情况"是面试爱问的点——你说过它，就不算新手。
+        """
+        if self.stats["calls"] == 0:
+            return 0
+        return round(self.stats["total"] / self.stats["calls"], 1)
+
 
 # 模块级唯一实例：全项目共用这一个
 llm = LLM()
@@ -99,3 +115,4 @@ if __name__ == "__main__":
     )
     print("JSON:", data)
     print("累计:", llm.usage())
+    print("平均每次:", llm.avg_tokens(), "tokens  |  调用次数:", llm.stats["calls"])

@@ -151,7 +151,8 @@ def page_diagnose():
         verdict_box(d["last"]["verdict"], d["last"]["reason"], d["last"]["mastery"])
         st.divider()
 
-    question = node["qs"][0]
+    # 按轮次轮换题目，避免每次都问第一道
+    question = probe.pick_question(node) or node["qs"][0]
     st.markdown(f"**问：** {question}")
 
     with st.form(key=f"diag_{idx}", clear_on_submit=True):
@@ -196,7 +197,7 @@ def page_interview():
             st.session_state.iv = {
                 "node": node,
                 "depth": 1,
-                "question": node["qs"][0],
+                "question": probe.pick_question(node) or node["qs"][0],
                 "history": [],
                 "best": {dm: 0 for dm in interview.DIMS},
                 "tags": [],

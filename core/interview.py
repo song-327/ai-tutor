@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core import graph, store        # noqa: E402
+from core import graph, probe, store        # noqa: E402
 from core.llm import llm             # noqa: E402
 
 MAX_DEPTH = 3                        # 最多追问几层
@@ -118,7 +118,7 @@ def run(target_id=None):
     print(f"{'=' * 46}")
     print("规则：最多追问 3 层，答不上来直接回车。\n")
 
-    question = node["qs"][0]
+    question = probe.pick_question(node) or node["qs"][0]
     history = []
     best_scores = {d: 0 for d in DIMS}
     gap_tags = []

@@ -97,6 +97,20 @@ ANALYZE_SYSTEM = """你是技术导师，给一个准备面试的应届生讲清
 总字数 400 字以内。宁可少讲一个点，也不要堆术语。"""
 
 
+def pick_question(node):
+    """按"这个节点被问过几次"轮换题目。
+
+    为什么不能固定问 qs[0]：
+        L3-01 有 25 道题，只问第一道的话，剩下 24 道永远用不上，
+        而且你练第二遍还是同一题，等于没练。
+    """
+    qs = node["qs"]
+    if not qs:
+        return None
+    times = store.count_turns(node["id"])
+    return qs[times % len(qs)]
+
+
 def pick_nodes(limit=ROUNDS):
     """挑要问的节点：前置已过的里面，掌握度最低 + 扇出最大优先。"""
     nodes = graph.load()
@@ -242,10 +256,9 @@ def run():
 
     results = []
     for i, node in enumerate(targets, 1):
-        qs = node["qs"]
-        if not qs:
+        question = pick_question(node)          # 按轮次轮换，不再固定第一题
+        if not question:
             continue
-        question = qs[0]
 
         print(f"[{i}/{len(targets)}] {node['id']}  {node['name']}")
         print(f"问：{question}")
