@@ -123,7 +123,7 @@ def page_diagnose():
         # 对每个答错/半懂的题：就这道题做多角度分析（理论优先）
         st.divider()
         st.subheader("逐题拆解")
-        st.caption("针对你答错的那道题，从 5 个角度讲：考什么 / 易混的 / 为什么这么设计 / 怎么答 / 你错在哪。")
+        st.caption("针对你答错的那道题，固定讲四段：**原理 → 举个例子 → 一句话总结 → 三个不知道**。最后那段是给你自检用的：三个都答不上来，就是没会。")
         st.session_state.setdefault("paths", {})
 
         for node, verdict, m, question, answer in weak:
@@ -135,7 +135,11 @@ def page_diagnose():
 
                 if node["id"] in st.session_state.paths:
                     st.markdown(st.session_state.paths[node["id"]])
-                elif st.button("多角度分析这道题", key=f"lp_{node['id']}"):
+                    st.info(
+                        "**「三个不知道」怎么用**：不看文档，3 个都能答出来 → 这块你会了；"
+                        "能答 1-2 个 → 半懂，下周再测；一个都答不上 → 就是没会，先别往下学。"
+                    )
+                elif st.button("拆开讲讲这道题", key=f"lp_{node['id']}"):
                     with st.spinner("分析中…"):
                         st.session_state.paths[node["id"]] = probe.analyze_answer(
                             node, question, answer, verdict)
