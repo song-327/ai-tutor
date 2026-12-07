@@ -85,8 +85,17 @@ def page_diagnose():
     if d is None:
         mastery_table()
         st.divider()
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            scope = st.radio("范围", ["快速 5 题", "全面摸底"], horizontal=True)
+        with c2:
+            st.caption("快速＝按前置顺序抽 5 题（日常用）；"
+                       "全面＝忽略前置，把 24 个知识点全问一遍（约 20 分钟，摸家底用）")
+
         if st.button("开始诊断", type="primary"):
-            targets = probe.pick_nodes()
+            full = (scope == "全面摸底")
+            targets = probe.pick_nodes(
+                limit=None if full else probe.ROUNDS, ignore_prereq=full)
             if not targets:
                 st.error("没有可问的节点。先跑 scripts/seed.py 确认库里有数据。")
                 return

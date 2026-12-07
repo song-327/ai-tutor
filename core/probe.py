@@ -111,13 +111,25 @@ def pick_question(node):
     return qs[times % len(qs)]
 
 
-def pick_nodes(limit=ROUNDS):
-    """挑要问的节点：前置已过的里面，掌握度最低 + 扇出最大优先。"""
+def pick_nodes(limit=ROUNDS, ignore_prereq=False):
+    """挑要问的节点。
+
+    limit=None     → 全量（所有可问的节点）
+    ignore_prereq  → 忽略前置依赖，用于"全面摸底"
+                     （摸底就是要问到你不会的地方，不能被前置挡住）
+
+    排序：掌握度最低 → 扇出最大 → 层级最低
+    """
     nodes = graph.load()
     index = graph.index_by_id(nodes)
-    ready = [n for n in nodes if graph.prereq_ok(n, index)]
+
+    if ignore_prereq:
+        ready = [n for n in nodes if n["mastery"] < graph.PASS_LINE]
+    else:
+        ready = [n for n in nodes if graph.prereq_ok(n, index)]
+
     ready.sort(key=lambda n: (n["mastery"], -graph.fanout(n["id"], nodes), n["level"]))
-    return ready[:limit]
+    return ready[:limit] if limit else ready
 
 
 def judge(node, question, answer):
@@ -246,13 +258,15 @@ def study_plan(results):
     print("=" * 46)
 
 
-def run():
-    targets = pick_nodes()
+def run(full=False):
+    """full=True 走全面摸底：忽略前置，把 24 个节点全问一遍。"""
+    targets = pick_nodes(limit=None if full else ROUNDS, ignore_prereq=full)
     if not targets:
         print("没有可问的节点。先跑 python scripts\\seed.py 确认库里有数据。")
         return
 
-    print(f"本次诊断 {len(targets)} 题。答不出来直接按回车 → 记为不懂。\n")
+    tag = "全面摸底" if full else "快速诊断"
+    print(f"{tag}：本次 {len(targets)} 题。答不出来直接按回车 → 记为不懂。\n")
 
     results = []
     for i, node in enumerate(targets, 1):
@@ -311,4 +325,6 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    # python core\probe.py          → 快速 5 题
+    # python core\probe.py full     → 全面摸底（24 个知识点全问）
+    run("full" in [a.lower() for a in sys.argv[1:]])
